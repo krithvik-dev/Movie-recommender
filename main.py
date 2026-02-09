@@ -1,8 +1,7 @@
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import linear_kernel
+from sklearn.metrics.pairwise import cosine_similarity
 from surprise import Dataset, Reader, KNNBasic
-from surprise.model_selection import train_test_split
 
 def load_dataset():
     """
@@ -10,9 +9,13 @@ def load_dataset():
     We need both files to build the content-based and collaborative filtering models.
     """
     print("Loading datasets...")
-    # calculating the path relative to this script
-    movie_data = pd.read_csv('ml-latest-small/movies.csv')
-    rating_data = pd.read_csv('ml-latest-small/ratings.csv')
+    try:
+        movie_data = pd.read_csv('ml-latest-small/movies.csv')
+        rating_data = pd.read_csv('ml-latest-small/ratings.csv')
+    except FileNotFoundError:
+        print("Error: Could not find the dataset files. Please ensure 'ml-latest-small/movies.csv' and 'ratings.csv' exist.")
+        return None, None
+        
     return movie_data, rating_data
 
 def process_content_model(movie_df):
@@ -32,8 +35,7 @@ def process_content_model(movie_df):
     tfidf_matrix = tfidf_vectorizer.fit_transform(movie_df['processed_genres'])
     
     # Calculate the cosine similarity between all movies
-    # 'linear_kernel' is apparently faster than 'cosine_similarity' for this kind of data
-    similarity_matrix = linear_kernel(tfidf_matrix, tfidf_matrix)
+    similarity_matrix = cosine_similarity(tfidf_matrix, tfidf_matrix)
     
     return similarity_matrix
 
@@ -44,7 +46,6 @@ def get_content_recommendations(movie_title, similarity_matrix, movie_df, num_re
     # First, find the index of the movie in our dataframe
     try:
         # getting the index of the movie that matches the title
-        # using iloc[0] because we need the scalar index, not an array
         indices = movie_df.index[movie_df['title'] == movie_title].tolist()
         if not indices:
              return [f"Sorry, I couldn't find '{movie_title}' in the dataset."]
@@ -95,35 +96,33 @@ if __name__ == "__main__":
     # --- Step 1: Data Loading ---
     print("--- Step 1: Preparing Data ---")
     movies_df, ratings_df = load_dataset()
-    print(f"I found {len(movies_df)} movies and {len(ratings_df)} user ratings.")
     
-    # --- Step 2: Content-Based Filtering ---
-    print("\n--- Step 2: Content-Based Recommender (Genres) ---")
-    print("Building the model based on movie genres...")
-    content_sim_matrix = process_content_model(movies_df)
-    
-    # Let's test with a different movie this time
-    my_favorite_movie = 'Matrix, The (1999)'
-    print(f"Finding recommendations for: {my_favorite_movie}")
-    
-    try:
+    if movies_df is not None:
+        print(f"I found {len(movies_df)} movies and {len(ratings_df)} user ratings.")
+        
+        # --- Step 2: Content-Based Filtering ---
+        print("\n--- Step 2: Content-Based Recommender (Genres) ---")
+        print("Building the model based on movie genres...")
+        content_sim_matrix = process_content_model(movies_df)
+        
+        # Let's test with a different movie this time
+        my_favorite_movie = 'Matrix, The (1999)'
+        print(f"Finding recommendations for: {my_favorite_movie}")
+        
         recommendations = get_content_recommendations(my_favorite_movie, content_sim_matrix, movies_df)
         print("Here are the top 5 movies you might like:")
         for i, title in enumerate(recommendations, 1):
             print(f"{i}. {title}")
-    except Exception as e:
-        print(f"Oops, something went wrong: {e}")
-    
-    # --- Step 3: Collaborative Filtering ---
-    print("\n--- Step 3: Collaborative Filtering Recommender (User Ratings) ---")
-    cf_model = train_user_model(ratings_df)
-    
-    # Let's predict what a specific user might rate a movie
-    # Picking a random user (User 1) and a movie (Movie 1 - Toy Story)
-    test_user_id = 1
-    test_movie_id = 1
-    
-    print(f"\nPredicting rating for User {test_user_id} on Movie ID {test_movie_id}...")
-    prediction = cf_model.predict(test_user_id, test_movie_id)
-    
-    print(f"Estimated Score: {prediction.est:.2f}/5.00")
+        
+        # --- Step 3: Collaborative Filtering ---
+        print("\n--- Step 3: Collaborative Filtering Recommender (User Ratings) ---")
+        cf_model = train_user_model(ratings_df)
+        
+        # Let's predict what a specific user might rate a movie
+        # Picking a random user (User 1) and a movie (Movie 1 - Toy Story)
+        test_user_id = 1
+        test_movie_id = 1
+        
+        print(f"\nPredicting rating for User {test_user_id} on Movie ID {test_movie_id}...")
+        prediction = cf_model.predict(test_user_id, test_movie_id)
+        print(f"Estimated Score: {prediction.est:.2f}/5.00")
